@@ -1,0 +1,1097 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>100呎劏房體驗</title>
+    
+    <!-- 網頁 Icon -->
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><rect x=%2210%22 y=%2210%22 width=%2280%22 height=%2280%22 fill=%22%23f7f1e3%22 stroke=%22%232d3436%22 stroke-width=%228%22/><path d=%22M60 10 V40 H90%22 stroke=%22%232d3436%22 stroke-width=%225%22 fill=%22none%22/><rect x=%2220%22 y=%2220%22 width=%2230%22 height=%2240%22 fill=%22%23fab1a0%22 opacity=%220.8%22/><circle cx=%2275%22 cy=%2275%22 r=%228%22 fill=%22%2374b9ff%22/></svg>">
+
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+HK:wght@400;700;900&display=swap" rel="stylesheet">
+
+    <style>
+        :root {
+            --bg-color: #f3f4f6;
+            --wall-color: #1f2937;
+            /* 基礎比例 46.2px */
+            --scale: 46.2px; 
+            --accent-color: #dc2626; /* Tailwind red-600 */
+        }
+
+        body {
+            font-family: 'Noto Sans HK', sans-serif;
+            background-color: var(--bg-color);
+            margin: 0;
+            padding: 0;
+            height: 100vh;
+            width: 100vw;
+            overflow: hidden; 
+            user-select: none;
+            /* 加入 iOS/iPadOS 修復指令 */
+            -webkit-user-select: none; 
+            -webkit-touch-callout: none;
+            -webkit-tap-highlight-color: transparent; /* 防止點擊時出現卡住的紅色/灰色高亮背景 */
+            touch-action: none;
+        }
+
+        /* === Room Scaler & Map === */
+        .room-scaler {
+            transform-origin: center center;
+            transition: transform 0.1s linear;
+            opacity: 0; 
+            animation: fadeIn 0.5s forwards;
+            background: white;
+            padding: 40px;
+            border-radius: 12px;
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+            /* 強制 Safari 開啟獨立圖層渲染，防止破圖 */
+            -webkit-backface-visibility: hidden;
+            backface-visibility: hidden;
+            will-change: transform;
+        }
+
+        .flat-map {
+            width: calc(12 * var(--scale));  
+            height: calc(9 * var(--scale)); 
+            background-color: #fdfbf7;
+            background-image: 
+                linear-gradient(45deg, #e5e3db 25%, transparent 25%, transparent 75%, #e5e3db 75%, #e5e3db),
+                linear-gradient(45deg, #e5e3db 25%, transparent 25%, transparent 75%, #e5e3db 75%, #e5e3db);
+            background-size: 20px 20px;
+            border: 8px solid var(--wall-color);
+            position: relative;
+        }
+
+        /* === Room Details (Notch, Door, Window) === */
+        .notch {
+            position: absolute; top: -8px; right: -8px;
+            width: calc(4 * var(--scale) + 8px); height: calc(2 * var(--scale) + 8px);  
+            background-color: #fff; border-left: 8px solid var(--wall-color); border-bottom: 8px solid var(--wall-color);
+            z-index: 5; background-image: repeating-linear-gradient(45deg, #f3f4f6 0, #f3f4f6 10px, #fff 10px, #fff 20px);
+            display: flex; justify-content: center; align-items: center;
+            font-size: 11px; color: #9ca3af; font-weight: bold; text-align: center;
+        }
+        .window { position: absolute; left: -8px; top: 10%; width: 8px; height: 80%; background: #67e8f9; border: 1px solid #1f2937; }
+        .window::after { content: "大窗"; position: absolute; left: -40px; top: 50%; font-size: 11px; color: #4b5563; font-weight: bold; transform: translateY(-50%); }
+        .door { position: absolute; bottom: -8px; right: 10px; width: calc(2.8 * var(--scale)); height: 8px; background: white; border-left: 2px solid #1f2937; border-right: 2px solid #1f2937; }
+        .door-zone { position: absolute; bottom: 0; right: 10px; width: calc(2.8 * var(--scale)); height: calc(2.8 * var(--scale)); border-top: 2px dashed #dc2626; border-left: 2px dashed #dc2626; border-top-left-radius: 100%; pointer-events: none; background: rgba(220, 38, 38, 0.05); }
+        .door-zone::after { content: "入口"; font-size: 11px; font-weight:bold; color: #dc2626; position: absolute; bottom: 5px; right: 5px; }
+        .area-label { position: absolute; bottom: 10px; left: 10px; font-size: 1.5rem; color: rgba(0,0,0,0.06); font-weight: 900; pointer-events: none; z-index: 0; }
+
+        /* === Items Styling === */
+        .item {
+            position: relative; display: inline-flex; 
+            justify-content: center; align-items: center;
+            background-color: transparent; border: none;
+            margin-right: 12px; margin-bottom: 12px; 
+            filter: drop-shadow(2px 5px 5px rgba(0,0,0,0.3));
+            -webkit-filter: drop-shadow(2px 5px 5px rgba(0,0,0,0.3)); /* 增加 WebKit 支援 */
+            vertical-align: top; z-index: 10; cursor: grab; 
+            touch-action: none;
+            transform-origin: center center; 
+            background-size: contain; 
+            background-position: center;
+            background-repeat: no-repeat;
+            transition: filter 0.1s ease, transform 0.1s ease;
+            
+            /* 強制 GPU 運算，解決 iPad 拖拉時的紅色直條紋/陰影崩潰問題 */
+            -webkit-backface-visibility: hidden;
+            backface-visibility: hidden;
+            transform: translateZ(0); 
+            -webkit-transform: translate3d(0,0,0);
+        }
+        
+        .item:active { 
+            cursor: grabbing; 
+            filter: drop-shadow(1px 2px 3px rgba(0,0,0,0.4)); 
+            -webkit-filter: drop-shadow(1px 2px 3px rgba(0,0,0,0.4));
+            transform: scale(0.98) translateZ(0); 
+            -webkit-transform: scale(0.98) translate3d(0,0,0);
+        }
+        
+        .item.absolute { 
+            position: absolute; z-index: 1000; 
+            filter: drop-shadow(5px 12px 15px rgba(0,0,0,0.4)); 
+            -webkit-filter: drop-shadow(5px 12px 15px rgba(0,0,0,0.4));
+        }
+        
+        /* 移除原本的紅色陰影，改用中性色+放大，避免 Safari 處理彩色陰影出錯 */
+        .item.selected { 
+            filter: drop-shadow(0px 0px 8px rgba(0, 0, 0, 0.6)); 
+            -webkit-filter: drop-shadow(0px 0px 8px rgba(0, 0, 0, 0.6)); 
+            z-index: 1001; 
+            transform: scale(1.02) translateZ(0);
+            -webkit-transform: scale(1.02) translate3d(0,0,0);
+        }
+
+        .item::after {
+            color: white; font-size: 13px; font-weight: 700;
+            text-shadow: 1px 1px 3px black, -1px -1px 3px black, 0px 0px 6px black; 
+            pointer-events: none;
+        }
+
+        /* 傢俬大小與 GitHub 圖片路徑配置 */
+        .double-bed { width: calc(4.5 * var(--scale)); height: calc(6 * var(--scale)); background-image: url('./images/double-bed.png'); }
+        .double-bed::after { content: "雙人床"; }
+
+        .single-bed { width: calc(3 * var(--scale)); height: calc(6 * var(--scale)); background-image: url('./images/single-bed.png'); }
+        .single-bed::after { content: "單人床"; }
+        
+        .sofa { width: calc(4 * var(--scale)); height: calc(2.2 * var(--scale)); background-image: url('./images/sofa.png'); }
+        .sofa::after { content: "梳化"; }
+
+        .kitchen-unit { width: calc(3.5 * var(--scale)); height: calc(1.8 * var(--scale)); background-image: url('./images/kitchen.png'); }
+        .kitchen-unit::after { content: "煮食爐"; font-size: 11px; }
+
+        .wardrobe { width: calc(4 * var(--scale)); height: calc(1.8 * var(--scale)); background-image: url('./images/wardrobe.png'); }
+        .wardrobe::after { content: "長櫃"; font-size: 11px; }
+        
+        .toilet-item { width: calc(1.4 * var(--scale)); height: calc(2 * var(--scale)); background-image: url('./images/toilet.png'); }
+        .toilet-item::after { content: "馬桶"; font-size: 10px; }
+
+        .washbasin { width: calc(1.4 * var(--scale)); height: calc(1.4 * var(--scale)); background-image: url('./images/washbasin.png'); }
+        .washbasin::after { content: "洗手盤"; font-size: 10px; }
+
+        .fridge { width: calc(1.8 * var(--scale)); height: calc(1.8 * var(--scale)); background-image: url('./images/fridge.png'); }
+        .fridge::after { content: "雪櫃"; font-size: 11px; }
+
+        .ac { width: calc(2.5 * var(--scale)); height: calc(0.8 * var(--scale)); background-image: url('./images/ac.png'); }
+        .ac::after { content: "冷氣"; font-size: 10px; }
+
+        .wood-chair { width: calc(1.3 * var(--scale)); height: calc(1.3 * var(--scale)); background-image: url('./images/chair.png'); }
+        .wood-chair::after { content: "椅"; font-size: 11px; }
+
+        .tv { width: calc(2.5 * var(--scale)); height: calc(0.6 * var(--scale)); background-image: url('./images/TV.png'); }
+        .tv::after { content: "電視"; font-size: 10px; }
+
+        .table { width: calc(4 * var(--scale)); height: calc(2.5 * var(--scale)); background-image: url('./images/table.png'); }
+        .table::after { content: "檯"; }
+
+        /* Custom Scrollbar for Warehouse */
+        .warehouse-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+        .warehouse-scroll::-webkit-scrollbar-track { background: transparent; }
+        .warehouse-scroll::-webkit-scrollbar-thumb { background-color: #cbd5e1; border-radius: 10px; }
+    </style>
+</head>
+<body class="flex flex-col h-screen overflow-hidden">
+
+    <!-- Header -->
+    <div class="flex-none w-full bg-white px-4 py-3 shadow-md z-50 flex justify-between items-center relative">
+        <div class="flex items-center gap-2">
+            <span class="text-2xl">📦</span>
+            <h1 class="text-lg md:text-xl font-bold text-gray-800 tracking-tight">100呎劏房體驗</h1>
+        </div>
+        <div class="text-sm md:text-base font-bold text-gray-600">
+            剩餘空間: <span id="free-space" class="text-blue-600 ml-1 transition-colors duration-300">100%</span>
+        </div>
+    </div>
+
+    <!-- Main Workspace -->
+    <div class="flex-1 flex flex-col lg:flex-row overflow-hidden relative">
+        
+        <!-- Sidebar (Left side now!) -->
+        <aside class="flex-none w-full lg:w-[340px] bg-gray-50 border-t lg:border-t-0 lg:border-r border-gray-200 flex flex-col z-40 order-2 lg:order-1 shadow-[2px_0_10px_rgba(0,0,0,0.05)]">
+            <!-- Controls -->
+            <div class="p-4 bg-white border-b border-gray-200 flex gap-2 shrink-0">
+                <button onclick="rotateCurrent()" class="flex-1 bg-blue-500 hover:bg-blue-600 active:scale-95 text-white py-2 rounded-lg font-bold shadow transition-all flex items-center justify-center gap-1 text-sm">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+                    旋轉
+                </button>
+                <button onclick="resetRoom()" class="flex-1 bg-gray-500 hover:bg-gray-600 active:scale-95 text-white py-2 rounded-lg font-bold shadow transition-all flex items-center justify-center gap-1 text-sm">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                    重置
+                </button>
+                <button onclick="calculateScore()" class="flex-[1.2] bg-emerald-500 hover:bg-emerald-600 active:scale-95 text-white py-2 rounded-lg font-bold shadow transition-all flex items-center justify-center gap-1 text-sm">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path></svg>
+                    評分
+                </button>
+                <button onclick="open3D()" class="flex-1 bg-violet-500 hover:bg-violet-600 active:scale-95 text-white py-2 rounded-lg font-bold shadow transition-all flex items-center justify-center gap-1 text-sm">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"></path></svg>
+                    3D
+                </button>
+            </div>
+
+            <!-- Items Warehouse Scroll (Added data-group for fixed drag/drop) -->
+            <div class="flex-1 overflow-x-auto lg:overflow-y-auto lg:overflow-x-hidden p-5 warehouse-scroll flex flex-row lg:flex-col" id="warehouse">
+                
+                <!-- 睡眠 (需3人) -> data-group="0" -->
+                <div class="item-group inline-block lg:block whitespace-normal mr-8 lg:mr-0 lg:mb-8 align-top min-w-[200px]">
+                    <span class="block text-xs font-bold text-gray-500 mb-4 border-l-4 border-red-600 pl-2">睡眠 (需3人)</span>
+                    <div class="item double-bed" data-group="0" data-type="bed" data-capacity="2" data-area="27"></div>
+                    <div class="item single-bed" data-group="0" data-type="bed" data-capacity="1" data-area="18"></div>
+                    <div class="item sofa" data-group="0" data-type="sofa" data-capacity="0" data-area="8.8"></div>
+                    <div class="item wardrobe" data-group="0" data-type="tall" data-area="5"></div>
+                </div>
+                
+                <!-- 廚廁 (必需) -> data-group="1" -->
+                <div class="item-group inline-block lg:block whitespace-normal mr-8 lg:mr-0 lg:mb-8 align-top min-w-[150px]">
+                    <span class="block text-xs font-bold text-gray-500 mb-4 border-l-4 border-red-600 pl-2">廚廁 (必需)</span>
+                    <div class="item kitchen-unit" data-group="1" data-type="kitchen" data-area="6.3"></div>
+                    <div class="item toilet-item" data-group="1" data-type="toilet" data-area="2.8"></div>
+                    <div class="item washbasin" data-group="1" data-type="washbasin" data-area="2"></div>
+                </div>
+                
+                <!-- 雜物 -> data-group="2" -->
+                <div class="item-group inline-block lg:block whitespace-normal align-top min-w-[150px]">
+                    <span class="block text-xs font-bold text-gray-500 mb-4 border-l-4 border-red-600 pl-2">雜物</span>
+                    <div class="item fridge" data-group="2" data-type="tall" data-area="3.2"></div>
+                    <div class="item ac" data-group="2" data-area="0"></div>
+                    <div class="item tv" data-group="2" data-area="1.5"></div>
+                    <div class="item table" data-group="2" data-area="9"></div>
+                    <div class="item wood-chair" data-group="2" data-area="1.7"></div>
+                    <div class="item wood-chair" data-group="2" data-area="1.7"></div>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Room Area (Right side now!) -->
+        <main class="flex-1 bg-gray-200 relative flex justify-center items-center overflow-hidden order-1 lg:order-2 min-h-[50vh] lg:min-h-0 bg-[radial-gradient(#e5e7eb_1px,transparent_1px)] [background-size:16px_16px]">
+            <div class="room-scaler" id="roomScaler">
+                <div class="flat-map" id="room">
+                    <div class="area-label">~100 呎</div>
+                    <div class="notch">缺角</div>
+                    <div class="door"></div>
+                    <div class="door-zone" id="door-zone"></div>
+                    <div class="window" id="window-zone"></div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Modals & Toasts -->
+    <div class="hidden fixed inset-0 bg-black/60 z-[2000] justify-center items-center backdrop-blur-sm" id="scoreModal">
+        <div class="bg-white w-[90%] max-w-[450px] max-h-[85vh] p-6 rounded-2xl overflow-y-auto shadow-2xl text-center">
+            <h2 class="text-xl font-bold text-gray-800 mb-4">🏠 一家三口生存報告</h2>
+            <div class="w-24 h-24 rounded-full bg-blue-500 text-white text-4xl font-black flex items-center justify-center mx-auto mb-6 shadow-inner" id="finalScore">0</div>
+            <div class="text-left bg-gray-50 p-4 rounded-xl mb-6 text-sm text-gray-700 shadow-inner" id="scoreLog"></div>
+            <button class="w-full bg-gray-800 hover:bg-gray-900 text-white font-bold py-3 rounded-xl shadow-lg active:scale-95 transition-all" onclick="closeModal()">關閉並繼續修改</button>
+        </div>
+    </div>
+
+    <!-- 3D View Overlay (v3) -->
+    <div id="view3d" class="hidden fixed inset-0 z-[2500] bg-slate-900 flex-col">
+        <div class="flex-none flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-slate-800 text-white shadow-lg">
+            <div class="flex items-center gap-2">
+                <span class="text-xl">🧊</span>
+                <span class="font-bold">3D 視圖</span>
+                <span class="text-xs text-slate-300 ml-1">剩餘空間 <span id="view3d-space">100%</span></span>
+            </div>
+            <div class="flex items-center gap-1.5">
+                <button onclick="setView3D('angle')" class="view3d-btn bg-slate-600 hover:bg-slate-500 px-3 py-1.5 rounded-lg text-sm font-bold" data-view="angle">斜角</button>
+                <button onclick="setView3D('top')" class="view3d-btn bg-slate-600 hover:bg-slate-500 px-3 py-1.5 rounded-lg text-sm font-bold" data-view="top">鳥瞰</button>
+                <button onclick="setView3D('eye')" class="view3d-btn bg-slate-600 hover:bg-slate-500 px-3 py-1.5 rounded-lg text-sm font-bold" data-view="eye">入門口望</button>
+                <button onclick="close3D()" class="bg-white text-slate-900 hover:bg-slate-200 px-3 py-1.5 rounded-lg text-sm font-bold ml-1">返回 2D</button>
+            </div>
+        </div>
+        <div id="view3d-canvas" class="flex-1 relative overflow-hidden">
+            <div id="view3d-loading" class="absolute inset-0 flex items-center justify-center text-slate-300 font-bold">載入 3D 中…</div>
+            <div class="absolute bottom-3 left-1/2 -translate-x-1/2 bg-black/50 text-white text-xs px-3 py-1.5 rounded-full pointer-events-none whitespace-nowrap">拖動旋轉 · 雙指／滾輪縮放 · 右鍵／雙指拖動平移</div>
+        </div>
+    </div>
+
+    <!-- Custom Toast Notification Container (replaces alert) -->
+    <div id="toast-container" class="fixed top-20 left-1/2 transform -translate-x-1/2 z-[3000] flex flex-col gap-2 pointer-events-none"></div>
+
+    <script>
+        const room = document.getElementById('room');
+        const warehouse = document.getElementById('warehouse');
+        const items = document.querySelectorAll('.item');
+        const freeSpaceSpan = document.getElementById('free-space');
+        const doorZone = document.getElementById('door-zone');
+        const windowZone = document.getElementById('window-zone');
+        const roomScaler = document.getElementById('roomScaler');
+
+        // === Auto Scaling Logic ===
+        let globalScale = 1;
+
+        function resizeGame() {
+            const wrapper = document.querySelector('main');
+            if (!wrapper) return;
+            
+            const roomWidth = 660; // 12 * 46.2 + padding
+            const availableWidth = Math.max(10, wrapper.clientWidth - 40);
+            const availableHeight = Math.max(10, wrapper.clientHeight - 40);
+            
+            let scale = Math.min(availableWidth / roomWidth, availableHeight / 520);
+            if (scale <= 0) scale = 0.5; 
+            if (scale > 1) scale = 1; 
+            
+            globalScale = scale;
+            roomScaler.style.transform = `scale(${scale})`;
+            roomScaler.style.opacity = 1; 
+        }
+        
+        window.addEventListener('resize', resizeGame);
+        window.addEventListener('load', resizeGame);
+        setTimeout(resizeGame, 300); 
+
+        // === Drag & Drop System ===
+        let selectedItem = null;
+        let isDragging = false;
+        let zIndexCounter = 1000;
+
+        items.forEach(item => {
+            item.addEventListener('mousedown', startDrag);
+            item.addEventListener('touchstart', startDrag, { passive: false });
+        });
+
+        document.addEventListener('mousedown', (e) => {
+            if(!e.target.closest('.item') && !e.target.closest('button')) deselect();
+        });
+        document.addEventListener('touchstart', (e) => {
+            if(!e.target.closest('.item') && !e.target.closest('button')) deselect();
+        });
+
+        function startDrag(e) {
+            if (e.type === 'mousedown' && e.button !== 0) return;
+            
+            // Prevent default scrolling when interacting with items
+            if (this.classList.contains('absolute') || e.type === 'mousedown' || e.type === 'touchstart') {
+                e.preventDefault();
+            }
+
+            selectItem(this);
+            isDragging = true;
+            this.style.zIndex = ++zIndexCounter;
+
+            const clientX = e.type.includes('mouse') ? e.clientX : e.touches[0].clientX;
+            const clientY = e.type.includes('mouse') ? e.clientY : e.touches[0].clientY;
+
+            // Get true size before applying absolute positioning
+            const realWidth = this.offsetWidth;
+            const realHeight = this.offsetHeight;
+
+            // Fix coordinates bug: Move to document.body and apply scaling to match visual size
+            this.classList.add('absolute');
+            this.style.position = 'absolute';
+            this.style.width = realWidth + 'px';
+            this.style.height = realHeight + 'px';
+            
+            let currentRotation = this.dataset.deg || 0;
+            this.style.transform = `scale(${globalScale}) rotate(${currentRotation}deg)`;
+            
+            document.body.appendChild(this);
+
+            // Center object on mouse/finger
+            this.style.left = (clientX - (realWidth * globalScale) / 2) + 'px';
+            this.style.top = (clientY - (realHeight * globalScale) / 2) + 'px';
+
+            if (e.type.includes('mouse')) {
+                document.addEventListener('mousemove', moveDrag);
+                document.addEventListener('mouseup', endDrag);
+            } else {
+                document.addEventListener('touchmove', moveDrag, { passive: false });
+                document.addEventListener('touchend', endDrag);
+            }
+        }
+
+        function moveDrag(e) {
+            if (!isDragging || !selectedItem) return;
+            e.preventDefault();
+
+            const clientX = e.type.includes('mouse') ? e.clientX : e.touches[0].clientX;
+            const clientY = e.type.includes('mouse') ? e.clientY : e.touches[0].clientY;
+
+            const realWidth = parseFloat(selectedItem.style.width);
+            const realHeight = parseFloat(selectedItem.style.height);
+
+            selectedItem.style.left = (clientX - (realWidth * globalScale) / 2) + 'px';
+            selectedItem.style.top = (clientY - (realHeight * globalScale) / 2) + 'px';
+        }
+
+        function endDrag(e) {
+            if (!isDragging) return;
+            isDragging = false;
+
+            const roomRect = room.getBoundingClientRect();
+            const itemRect = selectedItem.getBoundingClientRect();
+            
+            const itemCx = itemRect.left + itemRect.width / 2;
+            const itemCy = itemRect.top + itemRect.height / 2;
+
+            const inRoom = (itemCx > roomRect.left && itemCx < roomRect.right &&
+                            itemCy > roomRect.top && itemCy < roomRect.bottom);
+
+            if (inRoom) {
+                // Attach to room
+                room.appendChild(selectedItem);
+                
+                // Calculate position relative to room bounds, un-scaled
+                const relLeft = (itemRect.left - roomRect.left) / globalScale;
+                const relTop = (itemRect.top - roomRect.top) / globalScale;
+                
+                selectedItem.style.left = relLeft + 'px';
+                selectedItem.style.top = relTop + 'px';
+                
+                let currentRotation = selectedItem.dataset.deg || 0;
+                selectedItem.style.transform = `rotate(${currentRotation}deg)`;
+            } else {
+                // Return to sidebar
+                returnToWarehouse(selectedItem);
+            }
+
+            calculateSpace();
+            removeEvents();
+        }
+
+        function removeEvents() {
+            document.removeEventListener('mousemove', moveDrag);
+            document.removeEventListener('mouseup', endDrag);
+            document.removeEventListener('touchmove', moveDrag);
+            document.removeEventListener('touchend', endDrag);
+        }
+
+        function selectItem(item) {
+            if (selectedItem) selectedItem.classList.remove('selected');
+            selectedItem = item;
+            item.classList.add('selected');
+        }
+
+        function deselect() {
+            if (selectedItem) {
+                selectedItem.classList.remove('selected');
+                selectedItem = null;
+            }
+        }
+
+        function rotateCurrent() {
+            if (!selectedItem) return;
+            let currDeg = parseInt(selectedItem.dataset.deg || 0);
+            currDeg = (currDeg + 90) % 360;
+            
+            if (selectedItem.parentElement === document.body) {
+                 selectedItem.style.transform = `scale(${globalScale}) rotate(${currDeg}deg)`;
+            } else {
+                 selectedItem.style.transform = `rotate(${currDeg}deg)`;
+            }
+            selectedItem.dataset.deg = currDeg;
+        }
+
+        function returnToWarehouse(item) {
+            // Remove absolute state and reset standard sizing
+            item.classList.remove('absolute');
+            item.style.position = 'relative';
+            item.style.left = 'auto';
+            item.style.top = 'auto';
+            item.style.width = ''; 
+            item.style.height = '';
+            item.style.transform = 'none';
+            item.style.zIndex = '';
+            item.dataset.deg = 0;
+
+            // Reliably use data-group to put it back in correct section
+            const groupIdx = parseInt(item.dataset.group || 2);
+            const groups = warehouse.querySelectorAll('.item-group');
+            
+            if (groups[groupIdx]) {
+                groups[groupIdx].appendChild(item);
+            } else if (groups[0]) {
+                groups[0].appendChild(item); // Fallback
+            }
+            deselect();
+        }
+
+        function resetRoom() {
+            const itemsInRoom = Array.from(room.querySelectorAll('.item'));
+            itemsInRoom.forEach(returnToWarehouse);
+            calculateSpace();
+            zIndexCounter = 1000;
+        }
+
+        // === Custom Toast System (Replacing alert) ===
+        function showToast(message) {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            toast.className = 'bg-gray-800 text-white px-6 py-3 rounded-full shadow-lg font-bold text-sm transform transition-all duration-300 translate-y-[-20px] opacity-0 flex items-center gap-2';
+            toast.innerHTML = `<span>⚠️</span> ${message}`;
+            
+            container.appendChild(toast);
+            
+            // Animate in
+            requestAnimationFrame(() => {
+                toast.classList.remove('translate-y-[-20px]', 'opacity-0');
+                toast.classList.add('translate-y-0', 'opacity-100');
+            });
+            
+            // Remove after 3s
+            setTimeout(() => {
+                toast.classList.remove('translate-y-0', 'opacity-100');
+                toast.classList.add('translate-y-[-20px]', 'opacity-0');
+                setTimeout(() => toast.remove(), 300);
+            }, 3000);
+        }
+
+        // === Space & Scoring ===
+        function calculateSpace() {
+            let usedArea = 0;
+            const itemsInRoom = room.querySelectorAll('.item');
+            itemsInRoom.forEach(item => usedArea += parseFloat(item.dataset.area || 0));
+            const percent = Math.max(0, 100 - (usedArea / 100 * 100));
+            freeSpaceSpan.innerText = Math.round(percent) + "%";
+            
+            if (percent < 20) {
+                freeSpaceSpan.classList.remove('text-blue-600');
+                freeSpaceSpan.classList.add('text-red-600');
+            } else {
+                freeSpaceSpan.classList.remove('text-red-600');
+                freeSpaceSpan.classList.add('text-blue-600');
+            }
+            return percent;
+        }
+
+        function calculateScore() {
+            const modal = document.getElementById('scoreModal');
+            const scoreDisplay = document.getElementById('finalScore');
+            const scoreLog = document.getElementById('scoreLog');
+            
+            let score = 100;
+            let logs = [];
+            let fatalError = false; 
+
+            const itemsInRoom = Array.from(room.querySelectorAll('.item'));
+            if (itemsInRoom.length === 0) {
+                showToast("房間空空如也，請先從左側擺放傢俬進來！");
+                return;
+            }
+
+            const doorRect = doorZone.getBoundingClientRect();
+            const windowRect = windowZone.getBoundingClientRect();
+
+            const beds = itemsInRoom.filter(i => i.dataset.type === 'bed');
+            const toilets = itemsInRoom.filter(i => i.dataset.type === 'toilet');
+            const kitchens = itemsInRoom.filter(i => i.dataset.type === 'kitchen');
+            const tallItems = itemsInRoom.filter(i => i.dataset.type === 'tall');
+
+            // 1. Safety Check
+            itemsInRoom.forEach(item => {
+                if (checkOverlap(item.getBoundingClientRect(), doorRect)) {
+                    fatalError = true;
+                    logs.push("<span class='text-red-600 font-bold block pb-2 border-b border-gray-200 mb-2'>🚫 嚴重：逃生門被阻擋！(0分)</span>");
+                }
+            });
+
+            // 2. Sleeping Capacity 
+            let totalCapacity = 0;
+            beds.forEach(bed => { totalCapacity += parseInt(bed.dataset.capacity || 0); });
+
+            if (totalCapacity >= 3) {
+                logs.push("<span class='text-emerald-600 block pb-2 border-b border-gray-200 mb-2'>✅ 休息：滿足 3 人睡眠需求</span>");
+            } else {
+                score -= 40;
+                logs.push(`<span class='text-red-600 font-bold block pb-2 border-b border-gray-200 mb-2'>❌ 嚴重：床位不足！(只有 ${totalCapacity} 人位) -40</span>`);
+            }
+
+            // 3. Basic Amenities 
+            if (toilets.length > 0) logs.push("<span class='text-emerald-600 block pb-2 border-b border-gray-200 mb-2'>✅ 設施：有獨立馬桶</span>");
+            else { score -= 15; logs.push("<span class='text-orange-500 font-bold block pb-2 border-b border-gray-200 mb-2'>⚠️ 缺項：沒有馬桶！(基本衛生無法維持) -15</span>"); }
+
+            if (kitchens.length > 0) logs.push("<span class='text-emerald-600 block pb-2 border-b border-gray-200 mb-2'>✅ 設施：有煮食空間</span>");
+            else { score -= 15; logs.push("<span class='text-orange-500 font-bold block pb-2 border-b border-gray-200 mb-2'>⚠️ 缺項：沒有煮食爐！(無法自煮省錢) -15</span>"); }
+
+            // 4. Hygiene & Safety
+            if (toilets.length > 0 && beds.length > 0) {
+                let tooClose = false;
+                beds.forEach(bed => {
+                    toilets.forEach(toilet => {
+                        if (getDistance(bed.getBoundingClientRect(), toilet.getBoundingClientRect()) < 60) tooClose = true;
+                    });
+                });
+                if (tooClose) {
+                    score -= 20; 
+                    logs.push("<span class='text-red-600 font-bold block pb-2 border-b border-gray-200 mb-2'>🤢 衛生：馬桶緊貼睡床 (細菌與異味風險) -20</span>");
+                }
+            }
+
+            if (kitchens.length > 0 && beds.length > 0) {
+                let tooClose = false;
+                beds.forEach(bed => {
+                    kitchens.forEach(kit => {
+                        if (getDistance(bed.getBoundingClientRect(), kit.getBoundingClientRect()) < 50) tooClose = true;
+                    });
+                });
+                if (tooClose) {
+                    score -= 15; 
+                    logs.push("<span class='text-red-600 font-bold block pb-2 border-b border-gray-200 mb-2'>🔥 危險：煮食爐太近床單 (火災風險) -15</span>");
+                }
+            }
+
+            // Light Deprivation
+            if (tallItems.length > 0) {
+                let blocking = false;
+                tallItems.forEach(item => {
+                    if (checkOverlap(item.getBoundingClientRect(), windowRect)) blocking = true;
+                });
+                if (blocking) {
+                    score -= 15;
+                    logs.push("<span class='text-orange-500 font-bold block pb-2 border-b border-gray-200 mb-2'>🌑 採光：高櫃遮擋窗戶 (室內昏暗) -15</span>");
+                }
+            }
+
+            // 5. Space
+            const freeSpace = calculateSpace();
+            if (freeSpace < 20) {
+                score -= 10; logs.push("<span class='text-orange-500 font-bold block pb-2 border-b border-gray-200 mb-2'>😫 壓迫：活動空間不足 (剩餘 < 20%) -10</span>");
+            }
+
+            // Final Score
+            if (fatalError) score = 0; 
+            else score = Math.max(0, score);
+            
+            scoreDisplay.innerText = score;
+            
+            if (score >= 80) scoreDisplay.style.backgroundColor = "#10b981"; // emerald-500
+            else if (score >= 50) scoreDisplay.style.backgroundColor = "#f59e0b"; // amber-500
+            else scoreDisplay.style.backgroundColor = "#ef4444"; // red-500
+
+            scoreLog.innerHTML = logs.join('');
+            modal.style.display = "flex";
+            modal.classList.remove('hidden');
+        }
+
+        function closeModal() { 
+            const modal = document.getElementById('scoreModal');
+            modal.style.display = 'none'; 
+            modal.classList.add('hidden');
+        }
+        
+        function checkOverlap(rect1, rect2) {
+            return !(rect1.right < rect2.left || rect1.left > rect2.right || rect1.bottom < rect2.top || rect1.top > rect2.bottom);
+        }
+
+        function getDistance(rect1, rect2) {
+            const xOverlap = Math.max(0, Math.min(rect1.right, rect2.right) - Math.max(rect1.left, rect2.left));
+            const yOverlap = Math.max(0, Math.min(rect1.bottom, rect2.bottom) - Math.max(rect1.top, rect2.top));
+            if (xOverlap > 0 && yOverlap > 0) return 0;
+            if (xOverlap > 0) return Math.max(0, Math.max(rect1.top, rect2.top) - Math.min(rect1.bottom, rect2.bottom));
+            if (yOverlap > 0) return Math.max(0, Math.max(rect1.left, rect2.left) - Math.min(rect1.right, rect2.right));
+            const dx = Math.min(Math.abs(rect1.left - rect2.right), Math.abs(rect1.right - rect2.left));
+            const dy = Math.min(Math.abs(rect1.top - rect2.bottom), Math.abs(rect1.bottom - rect2.top));
+            return Math.sqrt(dx*dx + dy*dy);
+        }
+
+        // =====================================================================
+        // === v3: 3D View (three.js r128, vendored in ./vendor) ===
+        // 1 格 (46.2px) = 1 呎；100 格 ≈ 100 平方呎
+        // =====================================================================
+        const PX_PER_FT = 46.2;
+        const WALL_H = 8.5;   // 樓底高度 (呎)
+        const WALL_T = 0.35;  // 牆身厚度 (呎)
+
+        // 各傢俬高度 / 離地高度 / 側面顏色 / 名稱
+        const FURNITURE_3D = {
+            'double-bed':   { h: 2.0, color: '#e7e5e4', name: '雙人床' },
+            'single-bed':   { h: 2.0, color: '#e7e5e4', name: '單人床' },
+            'sofa':         { h: 2.7, color: '#6b7280', name: '梳化' },
+            'kitchen-unit': { h: 3.0, color: '#d1d5db', name: '煮食爐' },
+            'wardrobe':     { h: 6.5, color: '#8b5e3c', name: '長櫃' },
+            'toilet-item':  { h: 2.5, color: '#f3f4f6', name: '馬桶' },
+            'washbasin':    { h: 2.8, color: '#e5e7eb', name: '洗手盤' },
+            'fridge':       { h: 5.5, color: '#9ca3af', name: '雪櫃' },
+            'ac':           { h: 1.0, y: 6.6, color: '#f9fafb', name: '冷氣' },
+            'wood-chair':   { h: 2.8, color: '#92400e', name: '椅' },
+            'tv':           { h: 1.5, y: 2.6, color: '#111827', name: '電視' },
+            'table':        { h: 2.5, color: '#d6b57a', name: '檯' },
+        };
+
+        const v3 = {
+            loaded: false, loadingPromise: null,
+            renderer: null, scene: null, camera: null, controls: null,
+            roomGroup: null, furnGroup: null, fadeWalls: [],
+            rafId: null, dims: null, imgCache: {}, currentView: 'angle'
+        };
+
+        function loadScript(src) {
+            return new Promise((resolve, reject) => {
+                const s = document.createElement('script');
+                s.src = src; s.onload = resolve;
+                s.onerror = () => reject(new Error('無法載入 ' + src));
+                document.head.appendChild(s);
+            });
+        }
+
+        function ensureThree() {
+            if (v3.loaded) return Promise.resolve();
+            if (!v3.loadingPromise) {
+                v3.loadingPromise = loadScript('./vendor/three.min.js')
+                    .then(() => loadScript('./vendor/OrbitControls.js'))
+                    .then(() => { v3.loaded = true; });
+            }
+            return v3.loadingPromise;
+        }
+
+        function loadImage(src) {
+            if (!v3.imgCache[src]) {
+                v3.imgCache[src] = new Promise(resolve => {
+                    const img = new Image();
+                    img.onload = () => resolve(img);
+                    img.onerror = () => resolve(null); // 圖片載入失敗就用純色
+                    img.src = src;
+                });
+            }
+            return v3.imgCache[src];
+        }
+
+        function getItemKey(item) {
+            return Object.keys(FURNITURE_3D).find(k => item.classList.contains(k));
+        }
+
+        // 讀取 2D 房間實際尺寸 (與 2D 畫面一致)
+        function getRoomDims() {
+            const W = room.clientWidth / PX_PER_FT;
+            const D = room.clientHeight / PX_PER_FT;
+            const doorRight = 10 / PX_PER_FT;
+            const doorW = 2.8;
+            return {
+                W, D,
+                notchW: 4, notchD: 2,
+                doorX1: W - doorRight - doorW, doorX2: W - doorRight,
+                winZ1: D * 0.1, winZ2: D * 0.9
+            };
+        }
+
+        async function open3D() {
+            deselect();
+            const overlay = document.getElementById('view3d');
+            overlay.classList.remove('hidden');
+            overlay.style.display = 'flex';
+            document.getElementById('view3d-space').innerText = Math.round(calculateSpace()) + '%';
+
+            if (room.querySelectorAll('.item').length === 0) {
+                showToast('房間未有傢俬，先睇吓間空房有幾大！');
+            }
+
+            try {
+                await ensureThree();
+            } catch (err) {
+                document.getElementById('view3d-loading').innerText = '3D 載入失敗，請檢查網絡後再試';
+                return;
+            }
+            document.getElementById('view3d-loading').style.display = 'none';
+
+            init3D();
+            resize3D();
+            await buildScene3D();
+            setView3D(v3.currentView);
+            if (!v3.rafId) animate3D();
+        }
+
+        function close3D() {
+            const overlay = document.getElementById('view3d');
+            overlay.style.display = 'none';
+            overlay.classList.add('hidden');
+            if (v3.rafId) { cancelAnimationFrame(v3.rafId); v3.rafId = null; }
+        }
+
+        function init3D() {
+            if (v3.renderer) return;
+            const container = document.getElementById('view3d-canvas');
+
+            const renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            renderer.domElement.style.display = 'block';
+            renderer.domElement.style.touchAction = 'none';
+            container.prepend(renderer.domElement);
+
+            const scene = new THREE.Scene();
+            scene.background = new THREE.Color('#1e293b');
+
+            const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 200);
+            const controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.08;
+            controls.maxPolarAngle = Math.PI / 2 - 0.02; // 唔准望落地底
+            controls.minDistance = 1;
+            controls.maxDistance = 70;
+
+            // 燈光
+            scene.add(new THREE.HemisphereLight(0xffffff, 0x8d7c6b, 0.75));
+            const sun = new THREE.DirectionalLight(0xffffff, 0.7);
+            sun.position.set(-10, 20, 6); // 由大窗方向照入
+            sun.castShadow = true;
+            sun.shadow.mapSize.set(1024, 1024);
+            const sc = sun.shadow.camera;
+            sc.left = -12; sc.right = 12; sc.top = 12; sc.bottom = -12; sc.near = 1; sc.far = 60;
+            scene.add(sun);
+            scene.add(sun.target);
+
+            Object.assign(v3, { renderer, scene, camera, controls, sun });
+            window.addEventListener('resize', resize3D);
+        }
+
+        function resize3D() {
+            if (!v3.renderer) return;
+            const container = document.getElementById('view3d-canvas');
+            const w = Math.max(1, container.clientWidth), h = Math.max(1, container.clientHeight);
+            v3.renderer.setSize(w, h);
+            const prevAspect = v3.camera.aspect;
+            v3.camera.aspect = w / h;
+            v3.camera.updateProjectionMatrix();
+            // 轉橫／轉直手機時，重新對焦預設視角
+            if ((prevAspect < 1) !== (w / h < 1) && v3.currentView !== 'eye') setView3D(v3.currentView);
+        }
+
+        function disposeGroup(group) {
+            if (!group) return;
+            group.traverse(obj => {
+                if (obj.geometry) obj.geometry.dispose();
+                const mats = Array.isArray(obj.material) ? obj.material : (obj.material ? [obj.material] : []);
+                mats.forEach(m => { if (m.map) m.map.dispose(); m.dispose(); });
+            });
+            v3.scene.remove(group);
+        }
+
+        function makeCanvasTexture(canvas) {
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.anisotropy = v3.renderer.capabilities.getMaxAnisotropy();
+            return tex;
+        }
+
+        // 地板：格仔紋 + 入口開門範圍
+        function makeFloorTexture(d) {
+            const ppf = 64;
+            const c = document.createElement('canvas');
+            c.width = Math.round(d.W * ppf); c.height = Math.round(d.D * ppf);
+            const g = c.getContext('2d');
+            g.fillStyle = '#fdfbf7'; g.fillRect(0, 0, c.width, c.height);
+            g.fillStyle = '#ebe7dc';
+            const t = 20;
+            for (let y = 0; y < c.height; y += t) for (let x = 0; x < c.width; x += t)
+                if (((x / t) + (y / t)) % 2 === 0) g.fillRect(x, y, t, t);
+            // 開門範圍
+            const cx = d.doorX2 * ppf, cy = c.height, r = 2.8 * ppf;
+            g.fillStyle = 'rgba(220, 38, 38, 0.10)';
+            g.beginPath(); g.moveTo(cx, cy); g.arc(cx, cy, r, Math.PI, Math.PI * 1.5); g.closePath(); g.fill();
+            g.strokeStyle = '#dc2626'; g.lineWidth = 4; g.setLineDash([12, 8]);
+            g.beginPath(); g.arc(cx, cy, r, Math.PI, Math.PI * 1.5); g.stroke();
+            g.setLineDash([]);
+            g.fillStyle = '#dc2626'; g.font = 'bold 30px "Noto Sans HK", sans-serif';
+            g.textAlign = 'right'; g.fillText('入口', cx - 10, cy - 14);
+            // ~100 呎 水印
+            g.fillStyle = 'rgba(0,0,0,0.07)'; g.font = '900 64px "Noto Sans HK", sans-serif';
+            g.textAlign = 'left'; g.fillText('~100 呎', 18, c.height - 22);
+            return makeCanvasTexture(c);
+        }
+
+        function makeLabel(text) {
+            const c = document.createElement('canvas');
+            const g = c.getContext('2d');
+            const font = 'bold 44px "Noto Sans HK", sans-serif';
+            g.font = font;
+            const tw = g.measureText(text).width;
+            c.width = Math.ceil(tw + 44); c.height = 72;
+            g.font = font;
+            g.fillStyle = 'rgba(17, 24, 39, 0.82)';
+            const r = 30;
+            g.beginPath();
+            g.moveTo(r, 4); g.lineTo(c.width - r, 4); g.arc(c.width - r, 36, 32, -Math.PI / 2, Math.PI / 2);
+            g.lineTo(r, 68); g.arc(r, 36, 32, Math.PI / 2, Math.PI * 1.5); g.fill();
+            g.fillStyle = '#ffffff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+            g.fillText(text, c.width / 2, 38);
+            // sizeAttenuation: false → 標籤喺畫面上大小固定，唔會行近就變到好大
+            const mat = new THREE.SpriteMaterial({ map: makeCanvasTexture(c), depthTest: false, transparent: true, sizeAttenuation: false });
+            const sprite = new THREE.Sprite(mat);
+            // 窄畫面 (手機直向) 標籤細啲
+            const hgt = 0.045 * Math.min(1, Math.max(0.55, v3.camera.aspect || 1));
+            sprite.scale.set(hgt * c.width / c.height, hgt, 1);
+            sprite.renderOrder = 999;
+            return sprite;
+        }
+
+        // 加一幅會因應鏡頭位置變透明嘅牆
+        function addWall(group, x1, x2, y1, y2, z1, z2, isOutside, color) {
+            const geo = new THREE.BoxGeometry(x2 - x1, y2 - y1, z2 - z1);
+            const mat = new THREE.MeshStandardMaterial({ color: color || '#e5e7eb', roughness: 0.95, transparent: true, opacity: 1 });
+            const mesh = new THREE.Mesh(geo, mat);
+            mesh.position.set((x1 + x2) / 2, (y1 + y2) / 2, (z1 + z2) / 2);
+            mesh.receiveShadow = true;
+            group.add(mesh);
+            v3.fadeWalls.push({ mesh, isOutside });
+            return mesh;
+        }
+
+        function buildRoom3D(d) {
+            disposeGroup(v3.roomGroup);
+            v3.fadeWalls = [];
+            const grp = new THREE.Group();
+            const { W, D, notchW, notchD } = d;
+            const T = WALL_T, H = WALL_H;
+
+            // 地板
+            const floor = new THREE.Mesh(
+                new THREE.PlaneGeometry(W, D),
+                new THREE.MeshStandardMaterial({ map: makeFloorTexture(d), roughness: 1 })
+            );
+            floor.rotation.x = -Math.PI / 2;
+            floor.position.set(W / 2, 0, D / 2);
+            floor.receiveShadow = true;
+            grp.add(floor);
+
+            // 外面地台 (令房間唔會浮喺半空)
+            const ground = new THREE.Mesh(
+                new THREE.PlaneGeometry(80, 80),
+                new THREE.MeshStandardMaterial({ color: '#334155', roughness: 1 })
+            );
+            ground.rotation.x = -Math.PI / 2;
+            ground.position.set(W / 2, -0.02, D / 2);
+            grp.add(ground);
+
+            // 上牆 (缺角左邊)
+            addWall(grp, -T, W - notchW, 0, H, -T, 0, c => c.z < 0);
+            // 右牆 (缺角下面)
+            addWall(grp, W, W + T, 0, H, notchD, D + T, c => c.x > W);
+            // 缺角 (一大嚿實心)
+            addWall(grp, W - notchW, W + T, 0, H, -T, notchD, c => c.x > W - notchW && c.z < notchD, '#cbd5e1');
+
+            // 下牆 + 門口
+            const doorH = 7;
+            const below = c => c.z > D;
+            addWall(grp, -T, d.doorX1, 0, H, D, D + T, below);
+            addWall(grp, d.doorX2, W + T, 0, H, D, D + T, below);
+            addWall(grp, d.doorX1, d.doorX2, doorH, H, D, D + T, below);
+
+            // 左牆 + 大窗
+            const sill = 3, winTop = 7;
+            const left = c => c.x < 0;
+            addWall(grp, -T, 0, 0, sill, -T, D + T, left);
+            addWall(grp, -T, 0, winTop, H, -T, D + T, left);
+            addWall(grp, -T, 0, sill, winTop, -T, d.winZ1, left);
+            addWall(grp, -T, 0, sill, winTop, d.winZ2, D + T, left);
+            const glass = new THREE.Mesh(
+                new THREE.PlaneGeometry(d.winZ2 - d.winZ1, winTop - sill),
+                new THREE.MeshStandardMaterial({ color: '#67e8f9', transparent: true, opacity: 0.35, side: THREE.DoubleSide, roughness: 0.1 })
+            );
+            glass.rotation.y = Math.PI / 2;
+            glass.position.set(-T / 2, (sill + winTop) / 2, (d.winZ1 + d.winZ2) / 2);
+            grp.add(glass);
+            const winLabel = makeLabel('大窗');
+            winLabel.position.set(-T, winTop + 0.5, D / 2);
+            grp.add(winLabel);
+
+            v3.scene.add(grp);
+            v3.roomGroup = grp;
+        }
+
+        async function makeFurniture(item) {
+            const key = getItemKey(item);
+            const spec = FURNITURE_3D[key];
+            if (!spec) return null;
+
+            const wFt = item.offsetWidth / PX_PER_FT;
+            const dFt = item.offsetHeight / PX_PER_FT;
+            const left = parseFloat(item.style.left) || 0;
+            const top = parseFloat(item.style.top) || 0;
+            const cx = (left + item.offsetWidth / 2) / PX_PER_FT;
+            const cz = (top + item.offsetHeight / 2) / PX_PER_FT;
+            const deg = parseInt(item.dataset.deg || 0);
+
+            // 頂面貼上 2D 俯視圖
+            const ppf = 96;
+            const c = document.createElement('canvas');
+            c.width = Math.max(16, Math.round(wFt * ppf));
+            c.height = Math.max(16, Math.round(dFt * ppf));
+            const g = c.getContext('2d');
+            g.fillStyle = spec.color; g.fillRect(0, 0, c.width, c.height);
+            const bg = getComputedStyle(item).backgroundImage;
+            const m = bg && bg.match(/url\(["']?(.*?)["']?\)/);
+            const img = m ? await loadImage(m[1]) : null;
+            if (img) {
+                const s = Math.min(c.width / img.width, c.height / img.height); // = background-size: contain
+                const iw = img.width * s, ih = img.height * s;
+                g.drawImage(img, (c.width - iw) / 2, (c.height - ih) / 2, iw, ih);
+            }
+            const side = new THREE.MeshStandardMaterial({ color: spec.color, roughness: 0.8 });
+            const topMat = new THREE.MeshStandardMaterial({ map: makeCanvasTexture(c), roughness: 0.8 });
+            const bottom = new THREE.MeshStandardMaterial({ color: '#1f2937' });
+            // BoxGeometry 面次序: +x, -x, +y(頂), -y(底), +z, -z
+            const box = new THREE.Mesh(new THREE.BoxGeometry(wFt, spec.h, dFt), [side, side, topMat, bottom, side, side]);
+            box.castShadow = true;
+            box.receiveShadow = true;
+
+            const holder = new THREE.Group();
+            holder.position.set(cx, (spec.y || 0) + spec.h / 2, cz);
+            holder.rotation.y = -deg * Math.PI / 180; // CSS 順時針 → three.js
+            holder.add(box);
+
+            const label = makeLabel(spec.name);
+            label.position.set(0, spec.h / 2 + 0.5, 0);
+            holder.add(label);
+            return holder;
+        }
+
+        async function buildScene3D() {
+            const d = getRoomDims();
+            v3.dims = d;
+            buildRoom3D(d);
+
+            disposeGroup(v3.furnGroup);
+            const grp = new THREE.Group();
+            const itemsInRoom = Array.from(room.querySelectorAll('.item'));
+            const meshes = await Promise.all(itemsInRoom.map(makeFurniture));
+            meshes.forEach(mesh => { if (mesh) grp.add(mesh); });
+            v3.scene.add(grp);
+            v3.furnGroup = grp;
+
+            v3.sun.target.position.set(d.W / 2, 0, d.D / 2);
+            v3.sun.position.set(d.W / 2 - 12, 20, d.D / 2 + 4);
+        }
+
+        function setView3D(view) {
+            if (!v3.camera || !v3.dims) { v3.currentView = view; return; }
+            v3.currentView = view;
+            const { W, D } = v3.dims;
+            const cam = v3.camera, ctl = v3.controls;
+            const aspect = cam.aspect || 1;
+            if (view === 'top') {
+                cam.fov = 50;
+                // 手機直向：將間房打側，長邊對準畫面高度
+                const portrait = aspect < 1;
+                const spanX = (portrait ? D : W) + 1.5, spanY = (portrait ? W : D) + 1.5;
+                const t = Math.tan(cam.fov * Math.PI / 360);
+                const h = Math.max(spanY / (2 * t), spanX / (2 * t * aspect)) + WALL_H;
+                if (portrait) cam.position.set(W / 2 - 0.01, h, D / 2);
+                else cam.position.set(W / 2, h, D / 2 + 0.01);
+                ctl.target.set(W / 2, 0, D / 2);
+            } else if (view === 'eye') {
+                // 人眼高度 (約 5 呎 2 吋)，企喺門口望入去
+                cam.fov = 70;
+                const doorCx = (v3.dims.doorX1 + v3.dims.doorX2) / 2;
+                cam.position.set(doorCx, 5.2, D - 0.4);
+                ctl.target.set(W * 0.3, 3.2, D * 0.3);
+            } else {
+                cam.fov = 50;
+                const f = Math.min(2.0, Math.max(1, 1.0 / aspect)); // 窄畫面就拉遠啲
+                cam.position.set(W / 2 - 8 * f, 1.5 + 13.5 * f, D / 2 + 16.5 * f);
+                ctl.target.set(W / 2, 1.5, D / 2);
+            }
+            cam.updateProjectionMatrix();
+            ctl.update();
+            document.querySelectorAll('.view3d-btn').forEach(b => {
+                const on = b.dataset.view === view;
+                b.classList.toggle('bg-violet-500', on);
+                b.classList.toggle('bg-slate-600', !on);
+            });
+        }
+
+        function animate3D() {
+            v3.rafId = requestAnimationFrame(animate3D);
+            v3.controls.update();
+            // 鏡頭喺牆外面時，嗰幅牆會變半透明，等你睇到入面
+            const p = v3.camera.position;
+            v3.fadeWalls.forEach(w => {
+                const target = w.isOutside(p) ? 0.12 : 1;
+                const mat = w.mesh.material;
+                mat.opacity += (target - mat.opacity) * 0.2;
+                mat.depthWrite = mat.opacity > 0.9;
+            });
+            v3.renderer.render(v3.scene, v3.camera);
+        }
+    </script>
+</body>
+</html>
