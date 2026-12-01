@@ -586,11 +586,23 @@
         }
 
         // === Space & Scoring ===
+        // 件嘢中心點係咪壓喺另一件傢俬上面 (冷氣係掛牆，唔計)
+        function isOnFurniture(item) {
+            const r = item.getBoundingClientRect();
+            const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+            return Array.from(room.querySelectorAll('.item')).some(o => {
+                if (o === item || o.classList.contains('ac') || o.classList.contains('tv')) return false;
+                const q = o.getBoundingClientRect();
+                return cx > q.left && cx < q.right && cy > q.top && cy < q.bottom;
+            });
+        }
+
         function calculateSpace() {
             let usedArea = 0;
             const itemsInRoom = room.querySelectorAll('.item');
             itemsInRoom.forEach(item => {
                 if (item.dataset.bunk === 'upper') return; // 碌架床上格唔佔地面
+                if (item.classList.contains('tv') && isOnFurniture(item)) return; // 電視放咗喺傢俬上面，唔佔地面
                 usedArea += parseFloat(item.dataset.area || 0);
             });
             const percent = Math.max(0, 100 - (usedArea / 100 * 100));
@@ -1246,16 +1258,34 @@
             box3(g, W - 12, 5, 2, 0, y0 + 2, D / 2, 'louver', false);                // 出風口
             box3(g, 3, 1, 0.5, W / 2 - 14, y0 + 9, D / 2 + 0.3, 'led', false);       // 指示燈
         }
-        function buildTV(g, W, D) { // 電視連矮櫃，螢幕向住本地 -z
-            const cabH = 45;
-            box3(g, W, cabH - 6, D, 0, 6, 0, 'walnut');
-            for (const sx of [-1, 1]) box3(g, 3, 6, D - 4, sx * (W / 2 - 6), 0, 0, 'legBlack');
-            box3(g, W - 4, 1, 0.6, 0, cabH - 14, -D / 2 - 0.2, 'oak', false);        // 櫃面裝飾線
-            box3(g, 24, 1.5, Math.min(14, D - 2), 0, cabH, 0, 'tvStand');            // 腳座
-            box3(g, 5, 12, 3, 0, cabH + 1.5, 1.5, 'tvStand');                        // 腳柱
+        function buildTV(g, W, D) { // 淨係電視連腳座 (冇電視櫃)，螢幕向住本地 -z；高度由 placeTVs() 決定
+            box3(g, 24, 1.5, Math.min(14, D - 2), 0, 0, 0, 'tvStand');               // 腳座
+            box3(g, 5, 12, 3, 0, 1.5, 1.5, 'tvStand');                               // 腳柱
             const sw = W * 0.96, sh = sw * 9 / 16;
-            box3(g, sw, sh, 3, 0, cabH + 9, 0, 'tvBody');                            // 機身
-            box3(g, sw - 2, sh - 2, 0.4, 0, cabH + 10, -1.7, 'screen', false);       // 螢幕
+            box3(g, sw, sh, 3, 0, 9, 0, 'tvBody');                                   // 機身
+            box3(g, sw - 2, sh - 2, 0.4, 0, 10, -1.7, 'screen', false);              // 螢幕
+        }
+        // 電視自動放喺下面嗰件傢俬嘅面上：由上向下射線，搵腳座範圍內最高嘅傢俬表面
+        function placeTVs(grp) {
+            grp.updateMatrixWorld(true);
+            const tvs = grp.children.filter(h => h.userData.key === 'tv');
+            tvs.forEach(tv => {
+                const targets = [];
+                grp.children.forEach(h => {
+                    if (h === tv || h.userData.key === 'tv' || h.userData.key === 'ac') return;
+                    h.traverse(o => { if (o.isMesh) targets.push(o); });
+                });
+                const ray = new THREE.Raycaster();
+                const down = new THREE.Vector3(0, -1, 0);
+                let support = 0;
+                [[0, 0], [-0.3, 0], [0.3, 0], [0, -0.2], [0, 0.2]].forEach(([lx, lz]) => {  // 腳座範圍 (呎)
+                    const p = new THREE.Vector3(lx, 0, lz).applyMatrix4(tv.matrixWorld);
+                    ray.set(new THREE.Vector3(p.x, WALL_H + 5, p.z), down);
+                    const hit = ray.intersectObjects(targets, false)[0];
+                    if (hit) support = Math.max(support, hit.point.y);
+                });
+                tv.position.y = support;
+            });
         }
         function buildChair(g, W, D) {
             const seatY = 44;
@@ -1303,6 +1333,7 @@
             model.scale.setScalar(CM);
 
             const holder = new THREE.Group();
+            holder.userData.key = key;
             holder.position.set((left + item.offsetWidth / 2) / PX_PER_FT, 0, (top + item.offsetHeight / 2) / PX_PER_FT);
             holder.rotation.y = -deg * Math.PI / 180; // CSS 順時針 → three.js
             holder.add(model);
@@ -1327,6 +1358,7 @@
                 const mesh = makeFurniture(item);
                 if (mesh) grp.add(mesh);
             });
+            placeTVs(grp);
             v3.scene.add(grp);
             v3.furnGroup = grp;
             applyLabelVisibility();
