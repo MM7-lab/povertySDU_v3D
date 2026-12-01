@@ -172,6 +172,11 @@
         .table { width: calc(4 * var(--scale)); height: calc(2.5 * var(--scale)); background-image: url('./images/table.png'); }
         .table::after { content: "檯"; }
 
+        /* v3：碌架床 (兩張床疊埋) */
+        .item[data-bunk="upper"] { outline: 3px dashed #7c3aed; outline-offset: -3px; }
+        .item[data-bunk="upper"]::after { content: "碌架床"; font-size: 13px; }
+        .item[data-bunk="lower"]::after { content: ""; }
+
         /* Custom Scrollbar for Warehouse */
         .warehouse-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
         .warehouse-scroll::-webkit-scrollbar-track { background: transparent; }
@@ -281,10 +286,11 @@
                 <span class="font-bold">3D 視圖</span>
                 <span class="text-xs text-slate-300 ml-1">剩餘空間 <span id="view3d-space">100%</span></span>
             </div>
-            <div class="flex items-center gap-1.5">
+            <div class="flex flex-wrap items-center gap-1.5">
                 <button onclick="setView3D('angle')" class="view3d-btn bg-slate-600 hover:bg-slate-500 px-3 py-1.5 rounded-lg text-sm font-bold" data-view="angle">斜角</button>
                 <button onclick="setView3D('top')" class="view3d-btn bg-slate-600 hover:bg-slate-500 px-3 py-1.5 rounded-lg text-sm font-bold" data-view="top">鳥瞰</button>
                 <button onclick="setView3D('eye')" class="view3d-btn bg-slate-600 hover:bg-slate-500 px-3 py-1.5 rounded-lg text-sm font-bold" data-view="eye">入門口望</button>
+                <button onclick="toggleLabels()" id="label-btn" class="bg-slate-700 hover:bg-slate-600 px-3 py-1.5 rounded-lg text-sm font-bold">隱藏名稱</button>
                 <button onclick="close3D()" class="bg-white text-slate-900 hover:bg-slate-200 px-3 py-1.5 rounded-lg text-sm font-bold ml-1">返回 2D</button>
             </div>
         </div>
@@ -335,6 +341,50 @@
         let isDragging = false;
         let zIndexCounter = 1000;
 
+        items.forEach((item, i) => item.dataset.uid = 'it' + i);
+
+        // === v3：碌架床 ===
+        // 將一張床拖到另一張床上面 (重疊 40% 以上)，就會自動對齊疊埋變碌架床；大嗰張喺下格
+        function bunkPartner(item) {
+            const u = item.dataset.bunkWith;
+            return u ? room.querySelector(`.item[data-uid="${u}"]`) : null;
+        }
+        function clearBunk(item) {
+            const partner = bunkPartner(item);
+            [item, partner].forEach(x => { if (x) { delete x.dataset.bunk; delete x.dataset.bunkWith; } });
+        }
+        function tryMakeBunk(item) {
+            if (item.dataset.type !== 'bed') return false;
+            const r1 = item.getBoundingClientRect();
+            let best = null, bestRatio = 0;
+            room.querySelectorAll('.item[data-type="bed"]').forEach(other => {
+                if (other === item || other.dataset.bunk) return;
+                const r2 = other.getBoundingClientRect();
+                const ix = Math.max(0, Math.min(r1.right, r2.right) - Math.max(r1.left, r2.left));
+                const iy = Math.max(0, Math.min(r1.bottom, r2.bottom) - Math.max(r1.top, r2.top));
+                const ratio = (ix * iy) / Math.min(r1.width * r1.height, r2.width * r2.height);
+                if (ratio > bestRatio) { bestRatio = ratio; best = other; }
+            });
+            if (!best || bestRatio < 0.4) return false;
+
+            // 對齊：同一個中心點、同一個方向
+            const deg = parseInt(best.dataset.deg || 0);
+            item.dataset.deg = deg;
+            const bl = parseFloat(best.style.left) || 0, bt = parseFloat(best.style.top) || 0;
+            item.style.left = (bl + best.offsetWidth / 2 - item.offsetWidth / 2) + 'px';
+            item.style.top = (bt + best.offsetHeight / 2 - item.offsetHeight / 2) + 'px';
+            item.style.transform = `rotate(${deg}deg)`;
+
+            const lower = parseFloat(item.dataset.area) > parseFloat(best.dataset.area) ? item : best;
+            const upper = lower === item ? best : item;
+            lower.dataset.bunk = 'lower'; upper.dataset.bunk = 'upper';
+            lower.dataset.bunkWith = upper.dataset.uid; upper.dataset.bunkWith = lower.dataset.uid;
+            lower.style.zIndex = ++zIndexCounter;
+            upper.style.zIndex = ++zIndexCounter;
+            showToast('兩張床疊埋，自動變成碌架床！', '🛏️');
+            return true;
+        }
+
         items.forEach(item => {
             item.addEventListener('mousedown', startDrag);
             item.addEventListener('touchstart', startDrag, { passive: false });
@@ -355,6 +405,7 @@
                 e.preventDefault();
             }
 
+            if (this.dataset.bunk) clearBunk(this); // 拉走其中一張 → 拆返碌架床
             selectItem(this);
             isDragging = true;
             this.style.zIndex = ++zIndexCounter;
@@ -430,6 +481,7 @@
                 
                 let currentRotation = selectedItem.dataset.deg || 0;
                 selectedItem.style.transform = `rotate(${currentRotation}deg)`;
+                tryMakeBunk(selectedItem);
             } else {
                 // Return to sidebar
                 returnToWarehouse(selectedItem);
@@ -470,9 +522,16 @@
                  selectedItem.style.transform = `rotate(${currDeg}deg)`;
             }
             selectedItem.dataset.deg = currDeg;
+            // 碌架床：上下格一齊轉
+            const partner = selectedItem.dataset.bunk ? bunkPartner(selectedItem) : null;
+            if (partner) {
+                partner.dataset.deg = currDeg;
+                partner.style.transform = `rotate(${currDeg}deg)`;
+            }
         }
 
         function returnToWarehouse(item) {
+            if (item.dataset.bunk) clearBunk(item);
             // Remove absolute state and reset standard sizing
             item.classList.remove('absolute');
             item.style.position = 'relative';
@@ -504,11 +563,11 @@
         }
 
         // === Custom Toast System (Replacing alert) ===
-        function showToast(message) {
+        function showToast(message, icon = '⚠️') {
             const container = document.getElementById('toast-container');
             const toast = document.createElement('div');
             toast.className = 'bg-gray-800 text-white px-6 py-3 rounded-full shadow-lg font-bold text-sm transform transition-all duration-300 translate-y-[-20px] opacity-0 flex items-center gap-2';
-            toast.innerHTML = `<span>⚠️</span> ${message}`;
+            toast.innerHTML = `<span>${icon}</span> ${message}`;
             
             container.appendChild(toast);
             
@@ -530,7 +589,10 @@
         function calculateSpace() {
             let usedArea = 0;
             const itemsInRoom = room.querySelectorAll('.item');
-            itemsInRoom.forEach(item => usedArea += parseFloat(item.dataset.area || 0));
+            itemsInRoom.forEach(item => {
+                if (item.dataset.bunk === 'upper') return; // 碌架床上格唔佔地面
+                usedArea += parseFloat(item.dataset.area || 0);
+            });
             const percent = Math.max(0, 100 - (usedArea / 100 * 100));
             freeSpaceSpan.innerText = Math.round(percent) + "%";
             
@@ -565,7 +627,7 @@
             const beds = itemsInRoom.filter(i => i.dataset.type === 'bed');
             const toilets = itemsInRoom.filter(i => i.dataset.type === 'toilet');
             const kitchens = itemsInRoom.filter(i => i.dataset.type === 'kitchen');
-            const tallItems = itemsInRoom.filter(i => i.dataset.type === 'tall');
+            const tallItems = itemsInRoom.filter(i => i.dataset.type === 'tall' || i.dataset.bunk === 'lower'); // 碌架床都好高
 
             // 1. Safety Check
             itemsInRoom.forEach(item => {
@@ -585,6 +647,9 @@
                 score -= 40;
                 logs.push(`<span class='text-red-600 font-bold block pb-2 border-b border-gray-200 mb-2'>❌ 嚴重：床位不足！(只有 ${totalCapacity} 人位) -40</span>`);
             }
+            itemsInRoom.filter(i => i.dataset.bunk === 'upper').forEach(up => {
+                logs.push(`<span class='text-violet-600 block pb-2 border-b border-gray-200 mb-2'>🛏️ 碌架床：疊高瞓，慳返約 ${Math.round(parseFloat(up.dataset.area))} 平方呎地面</span>`);
+            });
 
             // 3. Basic Amenities 
             if (toilets.length > 0) logs.push("<span class='text-emerald-600 block pb-2 border-b border-gray-200 mb-2'>✅ 設施：有獨立馬桶</span>");
@@ -682,27 +747,18 @@
         const WALL_H = 8.5;   // 樓底高度 (呎)
         const WALL_T = 0.35;  // 牆身厚度 (呎)
 
-        // 各傢俬高度 / 離地高度 / 側面顏色 / 名稱
+        // 傢俬名稱 (3D 標籤用)
         const FURNITURE_3D = {
-            'double-bed':   { h: 2.0, color: '#e7e5e4', name: '雙人床' },
-            'single-bed':   { h: 2.0, color: '#e7e5e4', name: '單人床' },
-            'sofa':         { h: 2.7, color: '#6b7280', name: '梳化' },
-            'kitchen-unit': { h: 3.0, color: '#d1d5db', name: '煮食爐' },
-            'wardrobe':     { h: 6.5, color: '#8b5e3c', name: '長櫃' },
-            'toilet-item':  { h: 2.5, color: '#f3f4f6', name: '馬桶' },
-            'washbasin':    { h: 2.8, color: '#e5e7eb', name: '洗手盤' },
-            'fridge':       { h: 5.5, color: '#9ca3af', name: '雪櫃' },
-            'ac':           { h: 1.0, y: 6.6, color: '#f9fafb', name: '冷氣' },
-            'wood-chair':   { h: 2.8, color: '#92400e', name: '椅' },
-            'tv':           { h: 1.5, y: 2.6, color: '#111827', name: '電視' },
-            'table':        { h: 2.5, color: '#d6b57a', name: '檯' },
+            'double-bed': '雙人床', 'single-bed': '單人床', 'sofa': '梳化', 'kitchen-unit': '煮食爐',
+            'wardrobe': '長櫃', 'toilet-item': '馬桶', 'washbasin': '洗手盤', 'fridge': '雪櫃',
+            'ac': '冷氣', 'wood-chair': '椅', 'tv': '電視', 'table': '檯',
         };
 
         const v3 = {
             loaded: false, loadingPromise: null,
             renderer: null, scene: null, camera: null, controls: null,
             roomGroup: null, furnGroup: null, fadeWalls: [],
-            rafId: null, dims: null, imgCache: {}, currentView: 'angle'
+            rafId: null, dims: null, showLabels: true, currentView: 'angle'
         };
 
         function loadScript(src) {
@@ -722,18 +778,6 @@
                     .then(() => { v3.loaded = true; });
             }
             return v3.loadingPromise;
-        }
-
-        function loadImage(src) {
-            if (!v3.imgCache[src]) {
-                v3.imgCache[src] = new Promise(resolve => {
-                    const img = new Image();
-                    img.onload = () => resolve(img);
-                    img.onerror = () => resolve(null); // 圖片載入失敗就用純色
-                    img.src = src;
-                });
-            }
-            return v3.imgCache[src];
         }
 
         function getItemKey(item) {
@@ -811,8 +855,8 @@
             controls.maxDistance = 70;
 
             // 燈光
-            scene.add(new THREE.HemisphereLight(0xffffff, 0x8d7c6b, 0.75));
-            const sun = new THREE.DirectionalLight(0xffffff, 0.7);
+            scene.add(new THREE.HemisphereLight(0xffffff, 0x8d7c6b, 0.62));
+            const sun = new THREE.DirectionalLight(0xffffff, 0.5);
             sun.position.set(-10, 20, 6); // 由大窗方向照入
             sun.castShadow = true;
             sun.shadow.mapSize.set(1024, 1024);
@@ -978,49 +1022,295 @@
             v3.roomGroup = grp;
         }
 
-        async function makeFurniture(item) {
-            const key = getItemKey(item);
-            const spec = FURNITURE_3D[key];
-            if (!spec) return null;
+        // ---------------------------------------------------------------
+        // 3D 傢俬模型：每件都用多個幾何體砌出嚟 (做法參考「社區客廳」)
+        // 模型以「厘米」砌，最後縮細做「呎」。本地座標：-z = 床頭／靠背／後面
+        // ---------------------------------------------------------------
+        const CM = 1 / 30.48;
+        const MAT_DEF = {
+            sheet:     { c: '#f8f7f4', r: 0.95 },
+            duvet:     { c: '#ffffff', r: 0.95 },
+            pillow:    { c: '#f1eee8', r: 0.95 },
+            mattress:  { c: '#ece9e2', r: 0.9 },
+            bedframe:  { c: '#b08a62', r: 0.7 },
+            bunkframe: { c: '#7c6a58', r: 0.6 },
+            oak:       { c: '#d8b582', r: 0.65 },
+            walnut:    { c: '#6e4b35', r: 0.6 },
+            fabric:    { c: '#858c87', r: 1 },
+            fabricDk:  { c: '#6c736f', r: 1 },
+            legBlack:  { c: '#27272a', r: 0.5 },
+            cabinet:   { c: '#efece6', r: 0.6 },
+            cabDoor:   { c: '#f6f4ef', r: 0.5 },
+            stainless: { c: '#c7ccd1', r: 0.3, m: 0.35 },
+            sinkIn:    { c: '#9aa1a8', r: 0.3, m: 0.35 },
+            hob:       { c: '#141416', r: 0.25 },
+            hobRing:   { c: '#5b5f66', r: 0.4 },
+            chrome:    { c: '#dfe3e7', r: 0.15, m: 0.5 },
+            porcelain: { c: '#fbfbfa', r: 0.2 },
+            basinIn:   { c: '#e9ecef', r: 0.2 },
+            seat:      { c: '#f4f4f2', r: 0.35 },
+            fridge:    { c: '#b8bcc1', r: 0.35, m: 0.3 },
+            fridgeDr:  { c: '#c6cacf', r: 0.3, m: 0.3 },
+            wardTop:   { c: '#e6d6b8', r: 0.7 },
+            wardBody:  { c: '#6f4b3c', r: 0.65 },
+            wardDoor:  { c: '#7d5646', r: 0.6 },
+            plastic:   { c: '#f5f6f7', r: 0.45 },
+            louver:    { c: '#3f4349', r: 0.5 },
+            led:       { c: '#38bdf8', r: 0.3, e: '#0ea5e9' },
+            screen:    { c: '#0d0f14', r: 0.15 },
+            tvBody:    { c: '#1f2126', r: 0.4 },
+            tvStand:   { c: '#c9cdd2', r: 0.3, m: 0.4 },
+        };
+        let MATS = {};
+        function mat3(key) {
+            if (!MATS[key]) {
+                if (key === 'stripe') { // 單人床藍白間條床單 (跟 2D 圖)
+                    const c = document.createElement('canvas'); c.width = 128; c.height = 8;
+                    const g = c.getContext('2d');
+                    g.fillStyle = '#f7f8fb'; g.fillRect(0, 0, 128, 8);
+                    g.fillStyle = '#5b7db8';
+                    for (let x = 0; x < 128; x += 8) g.fillRect(x, 0, 3, 8);
+                    MATS[key] = new THREE.MeshStandardMaterial({ map: makeCanvasTexture(c), roughness: 0.95 });
+                } else {
+                    const d = MAT_DEF[key] || { c: '#ff00ff' };
+                    MATS[key] = new THREE.MeshStandardMaterial({
+                        color: d.c, roughness: d.r ?? 0.7, metalness: d.m || 0,
+                        emissive: d.e || '#000000', emissiveIntensity: d.e ? 0.6 : 0
+                    });
+                }
+            }
+            return MATS[key];
+        }
+        function addMesh(g, geo, m, x, y, z, cast = true) {
+            const mesh = new THREE.Mesh(geo, mat3(m));
+            mesh.position.set(x, y, z);
+            mesh.castShadow = cast; mesh.receiveShadow = true;
+            g.add(mesh);
+            return mesh;
+        }
+        // y = 底部高度
+        const box3 = (g, w, h, d, x, y, z, m, cast) => addMesh(g, new THREE.BoxGeometry(w, h, d), m, x, y + h / 2, z, cast);
+        const cyl3 = (g, rt, rb, h, x, y, z, m, seg = 24) => addMesh(g, new THREE.CylinderGeometry(rt, rb, h, seg), m, x, y + h / 2, z);
+        function ell3(g, rx, rz, h, x, y, z, m, taper = 1) { // 橢圓柱 (馬桶)
+            const mesh = addMesh(g, new THREE.CylinderGeometry(1, taper, h, 32), m, x, y + h / 2, z);
+            mesh.scale.set(rx, 1, rz);
+            return mesh;
+        }
+        function soft3(g, w, h, d, x, y, z, m) { // 軟身嘢：枕頭、咕𠱸
+            const mesh = addMesh(g, new THREE.SphereGeometry(0.5, 24, 14), m, x, y + h / 2, z);
+            mesh.scale.set(w, h, d);
+            return mesh;
+        }
 
-            const wFt = item.offsetWidth / PX_PER_FT;
-            const dFt = item.offsetHeight / PX_PER_FT;
+        // ---- 床 ----
+        function buildBedding(g, W, D, y0, sheetMat, pillows) {
+            box3(g, W - 4, 18, D - 4, 0, y0, 0, 'mattress');                         // 床褥
+            box3(g, W - 3, 2, D - 3, 0, y0 + 18, 0, 'sheet');                        // 床笠
+            const dz = D * 0.66;                                                     // 被：蓋住下半張床，邊位垂落
+            box3(g, W + 1, 5, dz, 0, y0 + 19, D / 2 - dz / 2, sheetMat);
+            box3(g, 1.5, 16, dz, -W / 2 - 0.2, y0 + 6, D / 2 - dz / 2, sheetMat, false);
+            box3(g, 1.5, 16, dz, W / 2 + 0.2, y0 + 6, D / 2 - dz / 2, sheetMat, false);
+            box3(g, W + 1, 7, 9, 0, y0 + 19, D / 2 - dz + 4.5, sheetMat);             // 反摺位
+            const pw = Math.min(62, (W - 14) / pillows - 4);
+            for (let i = 0; i < pillows; i++) {
+                const px = -W / 2 + 7 + (W - 14) * (i + 0.5) / pillows;
+                soft3(g, pw, 13, 38, px, y0 + 19, -D / 2 + 26, 'pillow');
+            }
+        }
+        function bedStyle(key) {
+            return key === 'single-bed' ? { sheet: 'stripe', pillows: 1 } : { sheet: 'duvet', pillows: 2 };
+        }
+        function buildBed(g, W, D, key) {
+            const st = bedStyle(key);
+            for (const sx of [-1, 1]) for (const sz of [-1, 1])
+                box3(g, 6, 10, 6, sx * (W / 2 - 5), 0, sz * (D / 2 - 5), 'bedframe');   // 床腳
+            box3(g, W, 18, D, 0, 10, 0, 'bedframe');                                  // 床架
+            box3(g, W, 92, 6, 0, 0, -D / 2 + 3, 'bedframe');                          // 床頭板
+            box3(g, W - 10, 40, 1, 0, 40, -D / 2 + 6.5, 'oak', false);                // 床頭板軟包
+            const bedding = new THREE.Group(); bedding.position.z = 3; g.add(bedding);
+            buildBedding(bedding, W, D - 6, 28, st.sheet, st.pillows);
+        }
+        // 碌架床：下格 = 大床，上格 = 細床，同一個中心點
+        function buildBunk(g, W, D, lowerKey, Wu, Du, upperKey) {
+            const lo = bedStyle(lowerKey), up = bedStyle(upperKey);
+            const P = 6, top = 182, deckY = 118;
+            for (const sx of [-1, 1]) for (const sz of [-1, 1])
+                box3(g, P, top, P, sx * (W / 2 - P / 2), 0, sz * (D / 2 - P / 2), 'bunkframe');   // 四條柱
+            box3(g, W, 14, D - 2 * P, 0, 12, 0, 'bunkframe');                         // 下格床架
+            buildBedding(g, W - 2 * P, D - 2 * P, 26, lo.sheet, lo.pillows);
+            // 上格床板：橫跨成張床，細床放中間
+            for (const sz of [-1, 1]) box3(g, W, 8, P, 0, deckY, sz * (D / 2 - P / 2), 'bunkframe');
+            for (const sx of [-1, 1]) box3(g, P, 8, D, sx * (W / 2 - P / 2), deckY, 0, 'bunkframe');
+            box3(g, W - 2 * P, 3, D - 2 * P, 0, deckY + 3, 0, 'oak');
+            buildBedding(g, Math.min(Wu, W - 2 * P), Math.min(Du, D - 2 * P), deckY + 6, up.sheet, up.pillows);
+            // 上格圍欄 (兩邊 + 床頭床尾)
+            for (const sx of [-1, 1]) {
+                box3(g, 4, 4, D - 2 * P, sx * (W / 2 - 2), top - 4, 0, 'bunkframe');
+                box3(g, 4, 4, D - 2 * P, sx * (W / 2 - 2), deckY + 32, 0, 'bunkframe');
+            }
+            for (const sz of [-1, 1]) box3(g, W - 2 * P, 4, 4, 0, top - 4, sz * (D / 2 - 2), 'bunkframe');
+            box3(g, W - 2 * P, 50, 3, 0, deckY + 8, -D / 2 + 2, 'bunkframe');        // 床頭擋板
+            // 樓梯：喺床尾 (+z) 嗰邊
+            const lx1 = W / 2 - P - 4, lx2 = lx1 - 36, lz = D / 2 + 2;
+            box3(g, 4, top - 10, 4, lx1, 0, lz, 'bunkframe');
+            box3(g, 4, top - 10, 4, lx2, 0, lz, 'bunkframe');
+            for (let y = 30; y < deckY + 30; y += 30) box3(g, 36, 3, 4, (lx1 + lx2) / 2, y, lz, 'oak');
+        }
+
+        // ---- 其他傢俬 ----
+        function buildSofa(g, W, D) {
+            for (const sx of [-1, 1]) for (const sz of [-1, 1])
+                cyl3(g, 2, 1.5, 8, sx * (W / 2 - 8), 0, sz * (D / 2 - 8), 'legBlack', 10);
+            box3(g, W, 30, D, 0, 8, 0, 'fabricDk');                                  // 底座
+            for (const sx of [-1, 1]) {
+                box3(g, 15, 26, D, sx * (W / 2 - 7.5), 38, 0, 'fabricDk');           // 扶手
+                soft3(g, 15, 8, D, sx * (W / 2 - 7.5), 60, 0, 'fabricDk');
+            }
+            box3(g, W - 30, 40, 18, 0, 38, -D / 2 + 9, 'fabricDk');                  // 靠背
+            const cw = (W - 30) / 2;
+            for (const i of [0, 1]) {
+                const x = -W / 2 + 15 + cw * (i + 0.5);
+                box3(g, cw - 1.5, 12, D - 20, x, 38, 9, 'fabric');                  // 坐墊
+                soft3(g, cw - 4, 36, 16, x, 50, -D / 2 + 23, 'fabric');             // 靠背咕𠱸
+            }
+        }
+        function buildKitchen(g, W, D) {
+            const H = 90;
+            box3(g, W - 4, 10, D - 6, 0, 0, -2, 'legBlack');                         // 踢腳
+            box3(g, W, H - 14, D - 3, 0, 10, -1.5, 'cabinet');                      // 櫃身
+            const nd = 2, dw = (W - 2) / nd;
+            for (let i = 0; i < nd; i++) {
+                const x = -W / 2 + 1 + dw * (i + 0.5);
+                box3(g, dw - 1.5, H - 20, 1.5, x, 13, D / 2 - 2.2, 'cabDoor');       // 櫃門
+                box3(g, 1.5, 14, 2, x + (i ? -1 : 1) * (dw / 2 - 6), 55, D / 2 - 0.5, 'chrome', false);
+            }
+            box3(g, W + 1, 4, D, 0, H - 4, 0, 'stainless');                          // 不鏽鋼枱面
+            const sx = -W / 4;                                                       // 左：洗碗盆
+            box3(g, 38, 1, 30, sx, H - 0.5, 1, 'sinkIn', false);
+            cyl3(g, 2, 2, 1, sx, H, 6, 'legBlack', 12);                              // 去水位
+            cyl3(g, 1.6, 2, 24, sx, H, -D / 2 + 6, 'chrome', 12);                    // 水喉
+            box3(g, 2.5, 2.5, 16, sx, H + 22, -D / 2 + 13, 'chrome', false);
+            const hx = W / 4;                                                        // 右：電磁爐
+            box3(g, Math.min(44, W / 2 - 6), 1.5, D * 0.7, hx, H, 0, 'hob');
+            cyl3(g, 10, 10, 0.4, hx, H + 1.5, 0, 'hobRing', 32);
+            box3(g, 10, 0.5, 3, hx, H + 1.5, D * 0.28, 'hobRing', false);            // 控制鍵
+        }
+        function buildWardrobe(g, W, D) {
+            const H = 195;
+            box3(g, W, 8, D - 4, 0, 0, -2, 'legBlack');
+            box3(g, W, H - 11, D, 0, 8, 0, 'wardBody');                              // 櫃身
+            box3(g, W + 1, 3, D + 1, 0, H - 3, 0, 'wardTop');                        // 米色頂
+            const cols = 3, rows = 3, cw = W / cols, rh = (H - 14) / rows;
+            for (let c = 0; c < cols; c++) for (let r = 0; r < rows; r++) {
+                const x = -W / 2 + cw * (c + 0.5), y = 10 + rh * r;
+                box3(g, cw - 2, rh - 2, 1.5, x, y, D / 2 + 0.2, 'wardDoor', false);  // 門板
+                box3(g, 10, 1.6, 2, x, y + rh - 12, D / 2 + 1.5, 'wardTop', false);  // 拉手
+            }
+        }
+        function buildToilet(g, W, D) {
+            const rx = W * 0.42, rz = D * 0.33, bz = D / 2 - rz - 2;
+            ell3(g, rx * 0.55, rz * 0.62, 18, 0, 0, bz - 3, 'porcelain', 1.1);      // 底座
+            ell3(g, rx, rz, 20, 0, 18, bz, 'porcelain', 0.62);                       // 坐兜
+            ell3(g, rx + 0.5, rz + 0.5, 2.5, 0, 38, bz, 'seat');                     // 廁板
+            ell3(g, rx - 0.5, rz - 0.5, 2, 0, 40.5, bz, 'seat');                     // 廁蓋
+            box3(g, W * 0.35, 24, 12, 0, 16, -D / 2 + 12, 'porcelain');              // 連接位
+            box3(g, W * 0.88, 36, 16, 0, 40, -D / 2 + 8, 'porcelain');               // 水箱
+            box3(g, W * 0.92, 3, 18, 0, 76, -D / 2 + 8, 'porcelain');                // 水箱蓋
+            cyl3(g, 2.5, 2.5, 1, 0, 79, -D / 2 + 8, 'chrome', 16);                   // 沖水掣
+        }
+        function buildWashbasin(g, W, D) {
+            const R = Math.min(W, D) / 2 - 1;
+            cyl3(g, 8, 11, 66, 0, 0, -D / 2 + 13, 'porcelain', 24);                  // 企腳
+            cyl3(g, R, R * 0.45, 18, 0, 66, 0, 'porcelain', 40);                     // 盆身
+            cyl3(g, R - 3.5, R - 3.5, 0.4, 0, 84, 0, 'basinIn', 40);                 // 盆內
+            cyl3(g, 1.6, 1.6, 0.3, 0, 84.4, 2, 'chrome', 12);                        // 去水
+            cyl3(g, 1.8, 2.2, 16, 0, 84, -R + 5, 'chrome', 12);                      // 水喉
+            box3(g, 2.6, 2.6, 11, 0, 98, -R + 10, 'chrome', false);
+            box3(g, 6, 1.5, 2, 0, 100.5, -R + 3, 'chrome', false);                   // 開關
+        }
+        function buildFridge(g, W, D) {
+            const H = 168;
+            for (const sx of [-1, 1]) for (const sz of [-1, 1])
+                box3(g, 4, 3, 4, sx * (W / 2 - 5), 0, sz * (D / 2 - 6), 'legBlack');
+            box3(g, W, H - 3, D - 4, 0, 3, -2, 'fridge');                            // 機身
+            const split = 3 + (H - 3) * 0.68;
+            box3(g, W - 1, H - split - 1, 3, 0, split + 0.5, D / 2 - 1.5, 'fridgeDr');   // 冰格門
+            box3(g, W - 1, split - 4, 3, 0, 3.5, D / 2 - 1.5, 'fridgeDr');               // 雪櫃門
+            box3(g, 2.5, 26, 3.5, W / 2 - 7, split + 8, D / 2 + 1.5, 'chrome', false);   // 拉手
+            box3(g, 2.5, 46, 3.5, W / 2 - 7, split - 52, D / 2 + 1.5, 'chrome', false);
+        }
+        function buildAC(g, W, D) { // 掛牆冷氣：離地約 2 米
+            const y0 = 200, H = 29;
+            box3(g, W, H, D, 0, y0, 0, 'plastic');
+            soft3(g, W, 10, D * 0.6, 0, y0 + H - 6, D * 0.12, 'plastic');            // 圓角面板
+            box3(g, W - 12, 5, 2, 0, y0 + 2, D / 2, 'louver', false);                // 出風口
+            box3(g, 3, 1, 0.5, W / 2 - 14, y0 + 9, D / 2 + 0.3, 'led', false);       // 指示燈
+        }
+        function buildTV(g, W, D) { // 電視連矮櫃，螢幕向住本地 -z
+            const cabH = 45;
+            box3(g, W, cabH - 6, D, 0, 6, 0, 'walnut');
+            for (const sx of [-1, 1]) box3(g, 3, 6, D - 4, sx * (W / 2 - 6), 0, 0, 'legBlack');
+            box3(g, W - 4, 1, 0.6, 0, cabH - 14, -D / 2 - 0.2, 'oak', false);        // 櫃面裝飾線
+            box3(g, 24, 1.5, Math.min(14, D - 2), 0, cabH, 0, 'tvStand');            // 腳座
+            box3(g, 5, 12, 3, 0, cabH + 1.5, 1.5, 'tvStand');                        // 腳柱
+            const sw = W * 0.96, sh = sw * 9 / 16;
+            box3(g, sw, sh, 3, 0, cabH + 9, 0, 'tvBody');                            // 機身
+            box3(g, sw - 2, sh - 2, 0.4, 0, cabH + 10, -1.7, 'screen', false);       // 螢幕
+        }
+        function buildChair(g, W, D) {
+            const seatY = 44;
+            for (const sx of [-1, 1]) for (const sz of [-1, 1])
+                cyl3(g, 1.6, 1.3, seatY, sx * (W / 2 - 5), 0, sz * (D / 2 - 5), 'walnut', 10);
+            box3(g, W - 4, 3, D - 4, 0, seatY, 2, 'oak');                            // 坐板
+            for (const sx of [-1, 1]) box3(g, 3, 32, 3, sx * (W / 2 - 6), seatY + 3, -D / 2 + 4, 'walnut');
+            const back = box3(g, W - 2, 16, 3, 0, seatY + 26, -D / 2 + 3, 'walnut'); // 弧形靠背
+            back.rotation.x = -0.12;
+        }
+        function buildTable(g, W, D) {
+            const H = 75;
+            box3(g, W, 3.5, D, 0, H - 3.5, 0, 'oak');                                // 枱面
+            for (const sx of [-1, 1]) for (const sz of [-1, 1])
+                box3(g, 5, H - 3.5, 5, sx * (W / 2 - 7), 0, sz * (D / 2 - 7), 'oak');
+            for (const sz of [-1, 1]) box3(g, W - 14, 8, 2, 0, H - 11.5, sz * (D / 2 - 7), 'oak', false);
+            for (const sx of [-1, 1]) box3(g, 2, 8, D - 14, sx * (W / 2 - 7), H - 11.5, 0, 'oak', false);
+        }
+        const BUILDERS = {
+            'double-bed': buildBed, 'single-bed': buildBed, 'sofa': buildSofa, 'kitchen-unit': buildKitchen,
+            'wardrobe': buildWardrobe, 'toilet-item': buildToilet, 'washbasin': buildWashbasin, 'fridge': buildFridge,
+            'ac': buildAC, 'tv': buildTV, 'wood-chair': buildChair, 'table': buildTable,
+        };
+
+        function makeFurniture(item) {
+            const key = getItemKey(item);
+            if (!key || item.dataset.bunk === 'upper') return null; // 上格由下格一齊砌
+            const W = item.offsetWidth / PX_PER_FT * 30.48;   // 厘米
+            const D = item.offsetHeight / PX_PER_FT * 30.48;
             const left = parseFloat(item.style.left) || 0;
             const top = parseFloat(item.style.top) || 0;
-            const cx = (left + item.offsetWidth / 2) / PX_PER_FT;
-            const cz = (top + item.offsetHeight / 2) / PX_PER_FT;
             const deg = parseInt(item.dataset.deg || 0);
 
-            // 頂面貼上 2D 俯視圖
-            const ppf = 96;
-            const c = document.createElement('canvas');
-            c.width = Math.max(16, Math.round(wFt * ppf));
-            c.height = Math.max(16, Math.round(dFt * ppf));
-            const g = c.getContext('2d');
-            g.fillStyle = spec.color; g.fillRect(0, 0, c.width, c.height);
-            const bg = getComputedStyle(item).backgroundImage;
-            const m = bg && bg.match(/url\(["']?(.*?)["']?\)/);
-            const img = m ? await loadImage(m[1]) : null;
-            if (img) {
-                const s = Math.min(c.width / img.width, c.height / img.height); // = background-size: contain
-                const iw = img.width * s, ih = img.height * s;
-                g.drawImage(img, (c.width - iw) / 2, (c.height - ih) / 2, iw, ih);
+            const model = new THREE.Group();
+            let name = FURNITURE_3D[key];
+            const upper = item.dataset.bunk === 'lower' ? bunkPartner(item) : null;
+            if (upper) {
+                const uk = getItemKey(upper);
+                buildBunk(model, W, D, key, upper.offsetWidth / PX_PER_FT * 30.48, upper.offsetHeight / PX_PER_FT * 30.48, uk);
+                const short = k => k === 'double-bed' ? '雙' : '單';
+                name = `碌架床（上${short(uk)}下${short(key)}）`;
+            } else {
+                BUILDERS[key](model, W, D, key);
             }
-            const side = new THREE.MeshStandardMaterial({ color: spec.color, roughness: 0.8 });
-            const topMat = new THREE.MeshStandardMaterial({ map: makeCanvasTexture(c), roughness: 0.8 });
-            const bottom = new THREE.MeshStandardMaterial({ color: '#1f2937' });
-            // BoxGeometry 面次序: +x, -x, +y(頂), -y(底), +z, -z
-            const box = new THREE.Mesh(new THREE.BoxGeometry(wFt, spec.h, dFt), [side, side, topMat, bottom, side, side]);
-            box.castShadow = true;
-            box.receiveShadow = true;
+            model.scale.setScalar(CM);
 
             const holder = new THREE.Group();
-            holder.position.set(cx, (spec.y || 0) + spec.h / 2, cz);
+            holder.position.set((left + item.offsetWidth / 2) / PX_PER_FT, 0, (top + item.offsetHeight / 2) / PX_PER_FT);
             holder.rotation.y = -deg * Math.PI / 180; // CSS 順時針 → three.js
-            holder.add(box);
+            holder.add(model);
 
-            const label = makeLabel(spec.name);
-            label.position.set(0, spec.h / 2 + 0.5, 0);
+            const topY = new THREE.Box3().setFromObject(model).max.y;
+            const label = makeLabel(name);
+            label.position.set(0, topY + 0.45, 0);
+            label.userData.isLabel = true;
             holder.add(label);
             return holder;
         }
@@ -1028,18 +1318,31 @@
         async function buildScene3D() {
             const d = getRoomDims();
             v3.dims = d;
+            disposeGroup(v3.furnGroup);
+            MATS = {};
             buildRoom3D(d);
 
-            disposeGroup(v3.furnGroup);
             const grp = new THREE.Group();
-            const itemsInRoom = Array.from(room.querySelectorAll('.item'));
-            const meshes = await Promise.all(itemsInRoom.map(makeFurniture));
-            meshes.forEach(mesh => { if (mesh) grp.add(mesh); });
+            room.querySelectorAll('.item').forEach(item => {
+                const mesh = makeFurniture(item);
+                if (mesh) grp.add(mesh);
+            });
             v3.scene.add(grp);
             v3.furnGroup = grp;
+            applyLabelVisibility();
 
             v3.sun.target.position.set(d.W / 2, 0, d.D / 2);
             v3.sun.position.set(d.W / 2 - 12, 20, d.D / 2 + 4);
+        }
+
+        function applyLabelVisibility() {
+            [v3.furnGroup, v3.roomGroup].forEach(grp => grp && grp.traverse(o => { if (o.isSprite) o.visible = v3.showLabels; }));
+            const btn = document.getElementById('label-btn');
+            if (btn) btn.innerText = v3.showLabels ? '隱藏名稱' : '顯示名稱';
+        }
+        function toggleLabels() {
+            v3.showLabels = !v3.showLabels;
+            applyLabelVisibility();
         }
 
         function setView3D(view) {
