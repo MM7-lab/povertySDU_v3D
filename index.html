@@ -149,7 +149,7 @@
         .kitchen-unit::after { content: "煮食爐"; font-size: 11px; }
 
         .wardrobe { width: calc(4 * var(--scale)); height: calc(1.8 * var(--scale)); background-image: url('./images/wardrobe.png'); }
-        .wardrobe::after { content: "長櫃"; font-size: 11px; }
+        .wardrobe::after { content: "衣櫃"; font-size: 11px; }
         
         .toilet-item { width: calc(1.4 * var(--scale)); height: calc(2 * var(--scale)); background-image: url('./images/toilet.png'); }
         .toilet-item::after { content: "馬桶"; font-size: 10px; }
@@ -762,7 +762,7 @@
         // 傢俬名稱 (3D 標籤用)
         const FURNITURE_3D = {
             'double-bed': '雙人床', 'single-bed': '單人床', 'sofa': '梳化', 'kitchen-unit': '煮食爐',
-            'wardrobe': '長櫃', 'toilet-item': '馬桶', 'washbasin': '洗手盤', 'fridge': '雪櫃',
+            'wardrobe': '衣櫃', 'toilet-item': '馬桶', 'washbasin': '洗手盤', 'fridge': '雪櫃',
             'ac': '冷氣', 'wood-chair': '椅', 'tv': '電視', 'table': '檯',
         };
 
@@ -1207,17 +1207,24 @@
             cyl3(g, 10, 10, 0.4, hx, H + 1.5, 0, 'hobRing', 32);
             box3(g, 10, 0.5, 3, hx, H + 1.5, D * 0.28, 'hobRing', false);            // 控制鍵
         }
-        function buildWardrobe(g, W, D) {
+        function buildWardrobe(g, W, D) { // 衣櫃：三道全高門、直身拉手、底部兩個櫃桶
             const H = 195;
-            box3(g, W, 8, D - 4, 0, 0, -2, 'legBlack');
+            box3(g, W, 8, D - 4, 0, 0, -2, 'legBlack');                              // 踢腳
             box3(g, W, H - 11, D, 0, 8, 0, 'wardBody');                              // 櫃身
             box3(g, W + 1, 3, D + 1, 0, H - 3, 0, 'wardTop');                        // 米色頂
-            const cols = 3, rows = 3, cw = W / cols, rh = (H - 14) / rows;
-            for (let c = 0; c < cols; c++) for (let r = 0; r < rows; r++) {
-                const x = -W / 2 + cw * (c + 0.5), y = 10 + rh * r;
-                box3(g, cw - 2, rh - 2, 1.5, x, y, D / 2 + 0.2, 'wardDoor', false);  // 門板
-                box3(g, 10, 1.6, 2, x, y + rh - 12, D / 2 + 1.5, 'wardTop', false);  // 拉手
+            const n = 3, dw = W / n, drawerH = 26;
+            for (let i = 0; i < n; i++) {
+                const x = -W / 2 + dw * (i + 0.5);
+                box3(g, dw - 1.5, H - 14 - drawerH - 1.5, 1.5, x, 10 + drawerH + 1.5, D / 2 + 0.2, 'wardDoor', false); // 門
+                const hx = x + (i === 1 ? -1 : 1) * (i === 0 ? dw / 2 - 5 : -(dw / 2 - 5)); // 拉手靠中間
+                box3(g, 1.6, 40, 2.2, hx, 95, D / 2 + 1.6, 'wardTop', false);       // 直身拉手
             }
+            for (const sx of [-1, 1]) {                                              // 底部櫃桶
+                box3(g, W / 2 - 1.5, drawerH, 1.5, sx * W / 4, 10, D / 2 + 0.2, 'wardDoor', false);
+                box3(g, 14, 1.6, 2.2, sx * W / 4, 10 + drawerH - 8, D / 2 + 1.6, 'wardTop', false);
+            }
+            box3(g, 1, H - 16, 0.6, -W / 2 + dw, 10, D / 2 + 1, 'legBlack', false);  // 門縫
+            box3(g, 1, H - 16, 0.6, -W / 2 + 2 * dw, 10, D / 2 + 1, 'legBlack', false);
         }
         function buildToilet(g, W, D) {
             const rx = W * 0.42, rz = D * 0.33, bz = D / 2 - rz - 2;

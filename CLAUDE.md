@@ -7,6 +7,6 @@
 - 如果係新開嘅 repo，連結格式係 https://mm7-lab.github.io/<repo 名>/，並提醒 Tommy 去 Settings → Pages 開啟（main branch、/ root）。
 
 ## 專案備註
-- 呢個係「100呎劏房體驗」v3（由 MM7-lab/povertySDU v1 延伸），加咗 3D 視圖同碌架床。
+- 呢個係「100呎劏房體驗」v3（由 MM7-lab/povertySDU v1 延伸），加咗 3D 視圖同碌架床。「長櫃」已改名做「衣櫃」。
 - three.js r128 放喺 vendor/，唔好改用 CDN。
 - 回覆用香港繁體中文（廣東話語氣）。
